@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Wordfall Tower — catch the letters, build the tower</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: #10131a; color: #eef1f6; font-family: "Segoe UI", Arial, sans-serif; }
+  #app { width: 1280px; height: 720px; margin: 0 auto; position: relative; overflow: hidden;
+         background: linear-gradient(#182338, #10131a 70%); }
+  header { display: flex; justify-content: space-between; align-items: center;
+           padding: 14px 28px; border-bottom: 2px solid #2a3648; }
+  h1 { font-size: 30px; letter-spacing: 1px; color: #ffd166; }
+  h1 small { color: #8ecae6; font-size: 15px; letter-spacing: 2px; display: block; }
+  .hud { display: flex; gap: 26px; font-size: 18px; }
+  .hud b { color: #ffd166; }
+  .hearts { color: #ef476f; font-size: 22px; letter-spacing: 3px; }
+  #main { display: flex; padding: 16px 28px; gap: 24px; }
+  /* left: clue + slots + tower base */
+  #left { width: 560px; }
+  #clue { font-size: 21px; color: #8ecae6; min-height: 56px; }
+  #clue b { color: #fff; }
+  #slots { display: flex; gap: 8px; margin: 14px 0 6px; }
+  .slot { width: 56px; height: 64px; border: 3px solid #3a4a63; border-radius: 10px;
+          display: flex; align-items: center; justify-content: center;
+          font-size: 38px; font-weight: 700; color: #ffd166; background: #1a2233; }
+  .slot.filled { border-color: #06d6a0; background: #0d2b23; }
+  #hint { font-size: 15px; color: #9aa7bd; }
+  #towerBox { margin-top: 18px; }
+  #towerBox h3 { font-size: 16px; color: #8ecae6; letter-spacing: 2px; margin-bottom: 6px; }
+  #tower { display: flex; flex-direction: column-reverse; gap: 3px; min-height: 120px; }
+  .floor { height: 26px; border-radius: 5px; background: linear-gradient(90deg, #ffd166, #f4a261);
+           color: #20242e; font-weight: 700; font-size: 14px; display: flex;
+           align-items: center; padding: 0 12px; width: 100%; }
+  /* right: the falling tower */
+  #towerWrap { flex: 1; }
+  #towerWrap h3 { font-size: 16px; color: #8ecae6; letter-spacing: 2px; margin-bottom: 6px; }
+  #shaft { position: relative; width: 100%; height: 470px; border: 3px solid #3a4a63;
+           border-radius: 12px; background: linear-gradient(#0d1524, #141d2e); overflow: hidden; }
+  #floorLine { position: absolute; left: 0; right: 0; bottom: 0; height: 8px; background: #ef476f; opacity: .85; }
+  .tile { position: absolute; width: 58px; height: 58px; border-radius: 12px;
+          display: flex; align-items: center; justify-content: center;
+          font-size: 34px; font-weight: 800; color: #10131a; background: #ffd166;
+          border: 3px solid #fff3; cursor: pointer; user-select: none; box-shadow: 0 4px 0 #0007; }
+  .tile.decoy { background: #8ecae6; }
+  .tile.wrong { background: #ef476f; color: #fff; }
+  /* overlays */
+  .overlay { position: absolute; inset: 0; background: #10131add; display: flex;
+             flex-direction: column; align-items: center; justify-content: center; gap: 14px; z-index: 5; }
+  .overlay h2 { font-size: 44px; color: #ffd166; }
+  .overlay p { font-size: 19px; max-width: 640px; text-align: center; line-height: 1.5; color: #dfe6f0; }
+  .overlay .rules { text-align: left; font-size: 18px; line-height: 1.7; background: #1a2233;
+                    border: 2px solid #2a3648; border-radius: 12px; padding: 16px 26px; }
+  .overlay .rules b { color: #ffd166; }
+  button { font-size: 22px; font-weight: 700; padding: 12px 42px; border: none; border-radius: 12px;
+           background: #06d6a0; color: #08231b; cursor: pointer; }
+  button:hover { background: #4be3b5; }
+  #score { font-size: 30px; color: #ffd166; font-weight: 800; }
+  #msg { position: absolute; left: 0; right: 0; bottom: 8px; text-align: center; font-size: 30px;
+         font-weight: 800; color: #06d6a0; z-index: 4; pointer-events: none;
+         text-shadow: 0 2px 8px #000; }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <h1>WORDFALL TOWER<small>CATCH THE LETTERS &middot; BUILD THE TOWER</small></h1>
+    <div class="hud">
+      <span>LEVEL <b id="level">1</b></span>
+      <span>SCORE <b id="scoreHud">0</b></span>
+      <span>STREAK <b id="streak">x1</b></span>
+      <span class="hearts" id="hearts">&#10084;&#10084;&#10084;</span>
+    </div>
+  </header>
+  <div id="main">
+    <div id="left">
+      <div id="clue"></div>
+      <div id="slots"></div>
+      <div id="hint">Click a falling tile &mdash; or press its letter key &mdash; to catch it.</div>
+      <div id="towerBox"><h3>YOUR TOWER &mdash; ONE FLOOR PER WORD</h3><div id="tower"></div></div>
+    </div>
+    <div id="towerWrap">
+      <h3>THE SHAFT &mdash; LETTERS FALL, CATCH THEM IN ORDER</h3>
+      <div id="shaft"><div id="floorLine"></div></div>
+    </div>
+  </div>
+  <div id="msg"></div>
+  <div class="overlay" id="startOv">
+    <h2>WORDFALL TOWER</h2>
+    <p>Letters rain down the shaft. Catch them <b>in the order of the word</b> before they hit the floor &mdash; every finished word builds one floor of your tower.</p>
+    <div class="rules">
+      <b>HOW TO PLAY</b><br>
+      1. Read the clue, then catch the letters of the answer in order.<br>
+      2. Click a falling tile, or press its letter key on the keyboard.<br>
+      3. A wrong catch, or a needed letter hitting the floor, costs one heart.<br>
+      4. Finish a word: +100 &times; streak, one tower floor, faster fall next level.<br>
+      5. Three hearts. How tall can your tower grow?
+    </div>
+    <button id="playBtn">PLAY &mdash; START LEVEL 1</button>
+    <p style="font-size:15px;color:#9aa7bd">No install, no network, keyboard + mouse. Words get longer as the tower grows.</p>
+  </div>
+  <div class="overlay" id="endOv" style="display:none">
+    <h2 id="endTitle">TOWER COMPLETE?</h2>
+    <p id="endText"></p>
+    <div id="score">0</div>
+    <button id="againBtn">PLAY AGAIN</button>
+  </div>
+</div>
+<script>
+"use strict";
+// Word list: [word, clue]. Levels draw longer words as the tower grows.
+const WORDS = [
+  ["APPLE","A fruit that keeps the doctor away"], ["RIVER","It flows to the sea"],
+  ["CLOUD","White and drifting in the sky"], ["PIANO","Eighty-eight keys, no doors"],
+  ["TIGER","Striped hunter of the jungle"], ["OCEAN","Most of Earth is covered by it"],
+  ["BRIDGE","It spans a river so you can cross"], ["GUITAR","Six strings you strum"],
+  ["CASTLE","A king lives behind its walls"], ["DESERT","Sand for miles, almost no rain"],
+  ["ROCKET","It carries astronauts upward"], ["PUZZLE","Pieces that fit into one picture"],
+  ["VOLCANO","A mountain that can erupt"], ["RAINBOW","Colour arc after the rain"],
+  ["LANTERN","A light you carry in the dark"], ["HARVEST","Farmers gather crops at this time"],
+  ["THUNDER","The sound that follows lightning"], ["COMPASS","It always points north"],
+  ["JOURNEY","A long trip from one place to another"], ["MYSTERY","Something nobody can explain yet"],
+  ["TREASURE","Pirates bury it and mark the spot"], ["STARDUST","What old stars leave behind"],
+  ["WHISPER","Say it very, very quietly"], ["AVALANCHE","Snow rushing down a mountain"],
+  ["LABYRINTH","A maze with no easy way out"], ["KALEIDOSCOPE","Turn it and the colours rearrange"],
+  ["MOONLIGHT","Silver light on a clear night"], ["FIREWORKS","Booming colour in the night sky"],
+  ["BUTTERFLY","A caterpillar, transformed"], ["WATERFALL","A river falling off a cliff"],
+  ["TELESCOPE","It brings far stars close"], ["CHOCOLATE","Sweet, brown, made from cacao"],
+];
+const qs = new URLSearchParams(location.search);
+const SHOT = qs.get("shot") || "";           // start | play | end (frozen demo frames)
+const SEED = Number(qs.get("seed") || 7);
+let seed = SEED;
+function rnd() { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; }
+function pick(arr) { return arr[Math.floor(rnd() * arr.length)]; }
+
+const shaft = document.getElementById("shaft");
+const slotsEl = document.getElementById("slots");
+const clueEl = document.getElementById("clue");
+const towerEl = document.getElementById("tower");
+const msgEl = document.getElementById("msg");
+let level = 1, score = 0, hearts = 3, streak = 1, wordsDone = 0;
+let word = "", clue = "", nextIdx = 0, tiles = [], raf = 0, last = 0, spawnT = 0, running = false;
+
+function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+function levelWords(n) { const pool = WORDS.filter(w => w[0].length >= 3 + Math.min(n, 4) && w[0].length <= 4 + Math.min(n, 4)); return pool.length ? pool : WORDS; }
+
+function startLevel() {
+  const w = pick(levelWords(level)); word = w[0]; clue = w[1]; nextIdx = 0;
+  clueEl.innerHTML = "LEVEL " + level + " &mdash; <b>" + clue + "</b> &nbsp;(" + word.length + " letters)";
+  slotsEl.innerHTML = "";
+  for (let i = 0; i < word.length; i++) { const d = document.createElement("div"); d.className = "slot"; d.textContent = ""; slotsEl.appendChild(d); }
+  tiles.forEach(t => t.el.remove()); tiles = [];
+  spawnT = 0; updateHud();
+}
+function updateHud() {
+  document.getElementById("level").textContent = level;
+  document.getElementById("scoreHud").textContent = score;
+  document.getElementById("streak").textContent = "x" + streak;
+  document.getElementById("hearts").innerHTML = "&#10084;".repeat(hearts) + "<span style='opacity:.25'>" + "&#10084;".repeat(3 - hearts) + "</span>";
+}
+function flash(t) { msgEl.textContent = t; setTimeout(() => { msgEl.textContent = ""; }, 900); }
+function spawnTile() {
+  // Spawn the next needed letter most of the time, a decoy otherwise.
+  const need = word[nextIdx];
+  const letter = rnd() < 0.62 ? need : pick("ABCDEFGHIJKLMNOPQRSTUVWXYZ".replace(need, ""));
+  const el = document.createElement("div");
+  el.className = "tile" + (letter === need ? "" : " decoy"); el.textContent = letter;
+  el.style.left = (20 + rnd() * (shaft.clientWidth - 100)) + "px"; el.style.top = "-64px";
+  el.addEventListener("click", () => catchTile(tile));
+  shaft.appendChild(el);
+  const tile = { letter, el, y: -64, speed: 55 + level * 14 + rnd() * 30 };
+  tiles.push(tile);
+}
+function catchTile(tile) {
+  if (!running) return;
+  if (tile.letter === word[nextIdx]) {
+    const slot = slotsEl.children[nextIdx]; slot.textContent = tile.letter; slot.classList.add("filled");
+    nextIdx++; tile.el.remove(); tiles.splice(tiles.indexOf(tile), 1);
+    if (nextIdx === word.length) wordDone();
+  } else {
+    tile.el.classList.add("wrong"); setTimeout(() => tile.el.remove(), 250);
+    tiles.splice(tiles.indexOf(tile), 1); loseHeart("Wrong letter!");
+  }
+}
+function wordDone() {
+  wordsDone++; const gained = 100 * streak; score += gained; streak = Math.min(streak + 1, 5);
+  const f = document.createElement("div"); f.className = "floor"; f.textContent = "FLOOR " + wordsDone + " — " + word;
+  towerEl.appendChild(f); flash("+" + gained + " — " + word + "!");
+  level++; updateHud(); startLevel();
+}
+function loseHeart(why) {
+  hearts--; streak = 1; flash(why + "  −1 ♥"); updateHud();
+  if (hearts <= 0) gameOver();
+}
+function gameOver() {
+  running = false; cancelAnimationFrame(raf);
+  document.getElementById("endTitle").textContent = "THE TOWER STANDS AT " + wordsDone + " FLOOR" + (wordsDone === 1 ? "" : "S");
+  document.getElementById("endText").textContent = "You spelled " + wordsDone + " word" + (wordsDone === 1 ? "" : "s") + " and reached level " + level + ". The letters keep falling — play again and build taller.";
+  document.getElementById("score").textContent = "SCORE " + score;
+  document.getElementById("endOv").style.display = "flex";
+}
+function tick(ts) {
+  if (!running) return;
+  const dt = Math.min(0.05, (ts - last) / 1000 || 0.016); last = ts;
+  spawnT += dt; if (spawnT > 0.85) { spawnT = 0; spawnTile(); }
+  for (const t of [...tiles]) {
+    t.y += t.speed * dt; t.el.style.top = t.y + "px";
+    if (t.y > shaft.clientHeight - 8) {
+      const wasNeeded = t.letter === word[nextIdx];
+      t.el.remove(); tiles.splice(tiles.indexOf(t), 1);
+      if (wasNeeded) loseHeart("A letter hit the floor!");
+    }
+  }
+  raf = requestAnimationFrame(tick);
+}
+function startGame() {
+  document.getElementById("startOv").style.display = "none";
+  document.getElementById("endOv").style.display = "none";
+  level = 1; score = 0; hearts = 3; streak = 1; wordsDone = 0; towerEl.innerHTML = "";
+  running = true; startLevel(); last = performance.now(); raf = requestAnimationFrame(tick);
+}
+document.getElementById("playBtn").addEventListener("click", startGame);
+document.getElementById("againBtn").addEventListener("click", startGame);
+document.addEventListener("keydown", e => {
+  if (!running) return;
+  const k = e.key.toUpperCase();
+  if (!/^[A-Z]$/.test(k)) return;
+  // Catch the lowest falling tile carrying that letter.
+  let best = null;
+  for (const t of tiles) if (t.letter === k && (!best || t.y > best.y)) best = t;
+  if (best) catchTile(best);
+});
+
+// ---- frozen demo frames for screenshots (?shot=start|play|end) ----
+if (SHOT === "start") {
+  clueEl.innerHTML = "LEVEL 1 &mdash; <b>A fruit that keeps the doctor away</b> &nbsp;(5 letters)";
+  for (let i = 0; i < 5; i++) { const d = document.createElement("div"); d.className = "slot"; slotsEl.appendChild(d); }
+} else if (SHOT === "play") {
+  document.getElementById("startOv").style.display = "none";
+  level = 2; score = 350; streak = 3; wordsDone = 2; updateHud();
+  word = "RIVER"; clue = "It flows to the sea"; nextIdx = 3;
+  clueEl.innerHTML = "LEVEL 2 &mdash; <b>It flows to the sea</b> &nbsp;(5 letters)";
+  "RIV".split("").forEach(ch => { const d = document.createElement("div"); d.className = "slot filled"; d.textContent = ch; slotsEl.appendChild(d); });
+  for (let i = 0; i < 2; i++) slotsEl.appendChild(document.createElement("div")).className = "slot";
+  ["FLOOR 1 — APPLE", "FLOOR 2 — CLOUD"].forEach(t => { const f = document.createElement("div"); f.className = "floor"; f.textContent = t; towerEl.appendChild(f); });
+  [["E", 90, true], ["R", 210, false], ["V", 330, false], ["I", 150, false]].forEach(([ch, y, need]) => {
+    const el = document.createElement("div"); el.className = "tile" + (need ? "" : " decoy"); el.textContent = ch;
+    el.style.left = (60 + (y % 400)) + "px"; el.style.top = y + "px"; shaft.appendChild(el);
+  });
+  msgEl.textContent = "R-I-V… two letters to go!";
+} else if (SHOT === "end") {
+  document.getElementById("startOv").style.display = "none";
+  level = 5; score = 1400; streak = 1; wordsDone = 5; hearts = 0; updateHud();
+  ["APPLE", "RIVER", "CLOUD", "TIGER", "OCEAN"].forEach((w, i) => { const f = document.createElement("div"); f.className = "floor"; f.textContent = "FLOOR " + (i + 1) + " — " + w; towerEl.appendChild(f); });
+  clueEl.innerHTML = "LEVEL 5 &mdash; <b>Most of Earth is covered by it</b> &nbsp;(5 letters)";
+  document.getElementById("endTitle").textContent = "THE TOWER STANDS AT 5 FLOORS";
+  document.getElementById("endText").textContent = "You spelled 5 words and reached level 5. The letters keep falling — play again and build taller.";
+  document.getElementById("score").textContent = "SCORE 1400";
+  document.getElementById("endOv").style.display = "flex";
+}
+</script>
+</body>
+</html>
